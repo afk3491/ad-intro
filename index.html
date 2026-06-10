@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>広告のはなし — Web広告とマス広告</title>
+<style>
+  :root{
+    --ink:#0d1320;
+    --paper:#f3efe6;
+    --web:#41d6c3;
+    --mass:#f0a83c;
+    --dim:#8b93a3;
+    --line:rgba(243,239,230,.16);
+    --serif:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+    --sans:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{background:var(--ink);color:var(--paper);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+
+  .player{position:fixed;inset:0;display:flex;flex-direction:column}
+
+  .progress{display:flex;gap:6px;padding:14px 16px 10px;z-index:30}
+  .seg{flex:1;height:3px;border-radius:2px;background:rgba(243,239,230,.18);overflow:hidden;cursor:pointer}
+  .seg .fill{display:block;height:100%;width:0%;background:var(--paper);border-radius:2px}
+  .seg.done .fill{width:100%}
+  .seg.current .fill{animation:fillbar linear forwards;animation-duration:var(--dur,9s)}
+  .paused .seg.current .fill{animation-play-state:paused}
+  @keyframes fillbar{from{width:0%}to{width:100%}}
+
+  .stage{flex:1;position:relative}
+  .slide{
+    position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
+    padding:5vh 7vw;opacity:0;visibility:hidden;
+    transition:opacity .55s ease, visibility 0s linear .55s;
+  }
+  .slide.active{opacity:1;visibility:visible;transition:opacity .55s ease;z-index:2}
+
+  .slide [data-step]{opacity:0;transform:translateY(18px);transition:opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1)}
+  .slide.active [data-step]{opacity:1;transform:none}
+  .slide.active [data-step="1"]{transition-delay:.15s}
+  .slide.active [data-step="2"]{transition-delay:.7s}
+  .slide.active [data-step="3"]{transition-delay:1.3s}
+  .slide.active [data-step="4"]{transition-delay:1.9s}
+  .slide.active [data-step="5"]{transition-delay:2.5s}
+  .slide.active [data-step="6"]{transition-delay:3.1s}
+
+  /* SVGアニメは active 時のみ走らせる */
+  .slide svg .anim{animation-play-state:paused}
+  .slide.active svg .anim{animation-play-state:running}
+
+  @media (prefers-reduced-motion: reduce){
+    .slide [data-step]{transition:none;transform:none}
+    .seg.current .fill{animation-duration:.01s}
+    svg .anim{animation:none!important}
+  }
+
+  .eyebrow{font-size:clamp(11px,1.4vw,13px);letter-spacing:.32em;color:var(--dim);margin-bottom:2vh}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(28px,5.8vw,58px);line-height:1.3;letter-spacing:.04em}
+  h2{font-family:var(--serif);font-weight:600;font-size:clamp(22px,4.2vw,42px);line-height:1.32;letter-spacing:.04em;margin-bottom:2.6vh}
+  .sub{font-size:clamp(13.5px,1.8vw,17px);color:var(--dim);line-height:2;margin-top:2vh;max-width:32em}
+  .accent-web{color:var(--web)}
+  .accent-mass{color:var(--mass)}
+
+  /* 横並びレイアウト（テキスト＋イラスト） */
+  .split{display:flex;align-items:center;gap:clamp(20px,4vw,60px)}
+  .split .txt{flex:1.15;min-width:0}
+  .split .art{flex:1;min-width:0;display:flex;justify-content:center}
+  .split .art svg{width:100%;max-width:480px;height:auto;display:block}
+
+  .channels{display:flex;gap:clamp(14px,2.6vw,32px);margin-top:1vh}
+  .channel{flex:1;border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2.4vw,28px);position:relative;overflow:hidden}
+  .channel::before{content:"";position:absolute;top:0;left:0;right:0;height:3px}
+  .channel.web::before{background:var(--web)}
+  .channel.mass::before{background:var(--mass)}
+  .ch-art{display:flex;justify-content:center;margin-bottom:1.6vh}
+  .ch-art svg{width:100%;max-width:260px;height:auto}
+  .ch-label{font-size:clamp(10px,1.2vw,12px);letter-spacing:.28em;color:var(--dim);margin-bottom:1vh}
+  .ch-title{font-family:var(--serif);font-size:clamp(18px,2.5vw,27px);font-weight:600;margin-bottom:1.2vh;line-height:1.4}
+  .ch-body{font-size:clamp(12px,1.5vw,14.5px);line-height:1.9;color:#c9cdd6}
+  .ch-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:1.4vh}
+  .tag{font-size:clamp(10px,1.25vw,12px);padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+  .channel.web .tag{border-color:rgba(65,214,195,.4);color:var(--web)}
+  .channel.mass .tag{border-color:rgba(240,168,60,.45);color:var(--mass)}
+
+  .prosconslist{list-style:none;display:flex;flex-direction:column;gap:1.4vh;max-width:44em}
+  .prosconslist li{display:flex;gap:13px;align-items:baseline;font-size:clamp(13px,1.75vw,16px);line-height:1.8}
+  .mark{font-family:var(--serif);font-weight:700;flex:0 0 1.5em;font-size:clamp(14px,2vw,18px)}
+  .good .mark{color:var(--web)}
+  .bad .mark{color:#e0697a}
+  .mass-theme .good .mark{color:var(--mass)}
+  .li-note{color:var(--dim);font-size:.85em}
+
+  .compare{width:100%;border-collapse:collapse;font-size:clamp(11px,1.5vw,14.5px);line-height:1.65}
+  .compare th,.compare td{padding:clamp(7px,1.3vh,13px) clamp(8px,1.4vw,16px);border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  .compare thead th{font-family:var(--serif);font-size:clamp(12.5px,1.7vw,16px);border-bottom:1px solid rgba(243,239,230,.4)}
+  .compare thead th:nth-child(2){color:var(--web)}
+  .compare thead th:nth-child(3){color:var(--mass)}
+  .compare td:first-child{color:var(--dim);white-space:nowrap}
+
+  .controls{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 16px;z-index:30}
+  .ctl-group{display:flex;gap:10px;align-items:center}
+  button.ctl{background:none;border:1px solid var(--line);color:var(--paper);border-radius:999px;cursor:pointer;font-family:var(--sans);font-size:13px;padding:9px 18px;letter-spacing:.08em;transition:border-color .2s}
+  button.ctl:hover{border-color:rgba(243,239,230,.5)}
+  button.ctl:focus-visible{outline:2px solid var(--web);outline-offset:2px}
+  .counter{font-size:12px;color:var(--dim);letter-spacing:.18em}
+
+  .tapzone{position:absolute;top:0;bottom:0;width:20%;z-index:10;cursor:pointer}
+  .tapzone.left{left:0}
+  .tapzone.right{right:0}
+
+  .endcard h1{font-size:clamp(24px,4.6vw,48px)}
+  .cta{display:inline-block;margin-top:3.5vh;padding:13px 28px;border:1px solid var(--web);color:var(--web);border-radius:999px;font-size:clamp(13px,1.6vw,15px);letter-spacing:.14em}
+
+  /* ===== SVGアニメーション ===== */
+  @keyframes wave{0%{opacity:.85;transform:scale(.4)}100%{opacity:0;transform:scale(1.5)}}
+  .wave{transform-origin:center;transform-box:fill-box;animation:wave 3s ease-out infinite}
+  .wave.w2{animation-delay:1s}
+  .wave.w3{animation-delay:2s}
+
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.15}}
+  .blink{animation:blink 1.6s ease-in-out infinite}
+
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+  .floaty{animation:floaty 4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+  .floaty.f2{animation-delay:1.3s}
+  .floaty.f3{animation-delay:2.6s}
+
+  @keyframes growbar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  .growbar{transform-origin:bottom;transform-box:fill-box;animation:growbar 1.2s cubic-bezier(.2,.7,.2,1) both}
+  .growbar.g2{animation-delay:.35s}
+  .growbar.g3{animation-delay:.7s}
+  .growbar.g4{animation-delay:1.05s}
+
+  @keyframes dashflow{to{stroke-dashoffset:-40}}
+  .dashflow{stroke-dasharray:5 7;animation:dashflow 2.2s linear infinite}
+
+  @keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+  .pulse{animation:pulse 2.4s ease-in-out infinite}
+
+  @media (max-width:700px){
+    .split{flex-direction:column-reverse;gap:2.5vh}
+    .split .art svg{max-width:300px}
+    .channels{flex-direction:column}
+    .ch-art svg{max-width:180px}
+    .slide{padding:3.5vh 6vw;justify-content:flex-start;padding-top:7vh;overflow-y:auto}
+    .compare td:first-child{white-space:normal}
+  }
+</style>
+</head>
+<body>
+<div class="player" id="player">
+
+  <div class="progress" id="progress"></div>
+
+  <div class="stage" id="stage">
+
+    <!-- 1. タイトル -->
+    <section class="slide" data-dur="8000">
+      <div class="split">
+        <div class="txt">
+          <p class="eyebrow" data-step="1">ADVERTISING BASICS — 約2分</p>
+          <h1 data-step="2">広告って、<br>結局なにを選べば<br>いいの？</h1>
+          <p class="sub" data-step="3">はじめて広告を出す会社のための、いちばん短い入門。<br>世の中の広告は、大きく分けるとたった2種類です。</p>
+        </div>
+        <div class="art" data-step="2">
+          <!-- 電波塔とスマホが向き合うタイトルイラスト -->
+          <svg viewBox="0 0 420 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="電波塔とスマートフォン">
+            <line x1="20" y1="282" x2="400" y2="282" stroke="var(--line)" stroke-width="2"/>
+            <!-- 電波塔 -->
+            <g>
+              <path d="M96 282 L120 130 L128 130 L152 282" fill="none" stroke="var(--mass)" stroke-width="3" stroke-linejoin="round"/>
+              <line x1="104" y1="235" x2="144" y2="235" stroke="var(--mass)" stroke-width="2.5"/>
+              <line x1="110" y1="190" x2="138" y2="190" stroke="var(--mass)" stroke-width="2.5"/>
+              <line x1="115" y1="155" x2="133" y2="155" stroke="var(--mass)" stroke-width="2.5"/>
+              <line x1="124" y1="130" x2="124" y2="106" stroke="var(--mass)" stroke-width="3"/>
+              <circle cx="124" cy="100" r="5" fill="var(--mass)"/>
+              <circle class="anim wave" cx="124" cy="100" r="26" fill="none" stroke="var(--mass)" stroke-width="2"/>
+              <circle class="anim wave w2" cx="124" cy="100" r="26" fill="none" stroke="var(--mass)" stroke-width="2"/>
+              <circle class="anim wave w3" cx="124" cy="100" r="26" fill="none" stroke="var(--mass)" stroke-width="2"/>
+            </g>
+            <!-- スマホ -->
+            <g>
+              <rect x="268" y="120" width="84" height="162" rx="14" fill="none" stroke="var(--web)" stroke-width="3"/>
+              <line x1="296" y1="138" x2="324" y2="138" stroke="var(--web)" stroke-width="3" stroke-linecap="round"/>
+              <rect x="282" y="156" width="56" height="34" rx="5" fill="var(--web)" opacity=".22"/>
+              <line x1="282" y1="206" x2="338" y2="206" stroke="var(--web)" stroke-width="2.5" stroke-linecap="round" opacity=".75"/>
+              <line x1="282" y1="220" x2="326" y2="220" stroke="var(--web)" stroke-width="2.5" stroke-linecap="round" opacity=".45"/>
+              <circle class="anim blink" cx="332" cy="166" r="4.5" fill="var(--web)"/>
+            </g>
+            <!-- 中央の「？」 -->
+            <text x="206" y="195" text-anchor="middle" font-family="var(--serif)" font-size="58" fill="var(--paper)" opacity=".9">?</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 2種類ある -->
+    <section class="slide" data-dur="12000">
+      <p class="eyebrow" data-step="1">01 — 広告の全体像</p>
+      <h2 data-step="1">広告は、大きく2種類。</h2>
+      <div class="channels">
+        <div class="channel mass" data-step="2">
+          <div class="ch-art">
+            <!-- ブラウン管テレビ＋拡声 -->
+            <svg viewBox="0 0 240 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="58" y="34" width="100" height="72" rx="10" fill="none" stroke="var(--mass)" stroke-width="3"/>
+              <rect x="70" y="46" width="76" height="48" rx="4" fill="var(--mass)" opacity=".18"/>
+              <line x1="96" y1="34" x2="80" y2="14" stroke="var(--mass)" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="120" y1="34" x2="136" y2="14" stroke="var(--mass)" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="108" cy="70" r="3.5" fill="var(--mass)"/>
+              <circle class="anim wave" cx="108" cy="70" r="14" fill="none" stroke="var(--mass)" stroke-width="1.8"/>
+              <circle class="anim wave w2" cx="108" cy="70" r="14" fill="none" stroke="var(--mass)" stroke-width="1.8"/>
+              <!-- 大勢の人々（点） -->
+              <g fill="var(--mass)" opacity=".7">
+                <circle cx="190" cy="56" r="4"/><circle cx="204" cy="48" r="4"/><circle cx="206" cy="70" r="4"/>
+                <circle cx="192" cy="84" r="4"/><circle cx="212" cy="90" r="4"/><circle cx="222" cy="60" r="4"/>
+                <circle cx="28" cy="56" r="4"/><circle cx="16" cy="74" r="4"/><circle cx="34" cy="86" r="4"/>
+              </g>
+            </svg>
+          </div>
+          <p class="ch-label">CHANNEL A</p>
+          <p class="ch-title">マス・オフライン広告</p>
+          <p class="ch-body">「枠」を買って、不特定多数に広く届ける広告。昔からある、みんなが知っている広告です。</p>
+          <div class="ch-tags">
+            <span class="tag">テレビCM</span><span class="tag">ラジオ</span><span class="tag">新聞・雑誌</span><span class="tag">折込チラシ</span><span class="tag">看板・交通</span>
+          </div>
+        </div>
+        <div class="channel web" data-step="3">
+          <div class="ch-art">
+            <!-- スマホ＋ターゲット -->
+            <svg viewBox="0 0 240 130" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="92" y="14" width="56" height="102" rx="10" fill="none" stroke="var(--web)" stroke-width="3"/>
+              <rect x="101" y="32" width="38" height="24" rx="4" fill="var(--web)" opacity=".2"/>
+              <line x1="101" y1="68" x2="139" y2="68" stroke="var(--web)" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>
+              <line x1="101" y1="80" x2="129" y2="80" stroke="var(--web)" stroke-width="2.2" stroke-linecap="round" opacity=".4"/>
+              <!-- 的（ターゲット） -->
+              <g>
+                <circle cx="196" cy="64" r="22" fill="none" stroke="var(--web)" stroke-width="2.4"/>
+                <circle cx="196" cy="64" r="12" fill="none" stroke="var(--web)" stroke-width="2.4"/>
+                <circle class="anim pulse" cx="196" cy="64" r="4.5" fill="var(--web)"/>
+              </g>
+              <path class="anim dashflow" d="M148 64 H172" stroke="var(--web)" stroke-width="2.4" fill="none"/>
+              <!-- 選ばれなかった人々（薄い点） -->
+              <g fill="var(--dim)" opacity=".4">
+                <circle cx="34" cy="40" r="4"/><circle cx="22" cy="64" r="4"/><circle cx="38" cy="90" r="4"/><circle cx="56" cy="58" r="4"/>
+              </g>
+            </svg>
+          </div>
+          <p class="ch-label">CHANNEL B</p>
+          <p class="ch-title">Web広告</p>
+          <p class="ch-body">インターネット上で「狙った人」にだけ届ける広告。少額から始められ、結果が数字で見えます。</p>
+          <div class="ch-tags">
+            <span class="tag">検索広告</span><span class="tag">SNS広告</span><span class="tag">バナー広告</span><span class="tag">動画広告</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. マス広告とは -->
+    <section class="slide" data-dur="11000">
+      <div class="split">
+        <div class="txt">
+          <p class="eyebrow accent-mass" data-step="1">02 — CHANNEL A</p>
+          <h2 data-step="1">マス・オフライン広告<br><span style="font-size:.55em;color:var(--dim)">＝「枠」を買う広告</span></h2>
+          <p class="sub" data-step="2">テレビの15秒、新聞の一面、駅の看板。決められた「場所と時間」を買い取り、そこを通るすべての人に見せる仕組みです。</p>
+          <p class="sub" data-step="3">届く相手は選べませんが、その代わり<strong style="color:var(--mass)">地域や世代をまるごと包み込む力</strong>があります。「みんなが知ってる」をつくる広告です。</p>
+        </div>
+        <div class="art" data-step="2">
+          <!-- 街に降りそそぐ放送 -->
+          <svg viewBox="0 0 420 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="電波塔から街全体に電波が届く図">
+            <line x1="20" y1="284" x2="400" y2="284" stroke="var(--line)" stroke-width="2"/>
+            <!-- 塔 -->
+            <path d="M186 284 L206 96 L214 96 L234 284" fill="none" stroke="var(--mass)" stroke-width="3"/>
+            <line x1="193" y1="226" x2="227" y2="226" stroke="var(--mass)" stroke-width="2.5"/>
+            <line x1="198" y1="172" x2="222" y2="172" stroke="var(--mass)" stroke-width="2.5"/>
+            <line x1="210" y1="96" x2="210" y2="72" stroke="var(--mass)" stroke-width="3"/>
+            <circle cx="210" cy="66" r="5" fill="var(--mass)"/>
+            <circle class="anim wave" cx="210" cy="66" r="34" fill="none" stroke="var(--mass)" stroke-width="2"/>
+            <circle class="anim wave w2" cx="210" cy="66" r="34" fill="none" stroke="var(--mass)" stroke-width="2"/>
+            <circle class="anim wave w3" cx="210" cy="66" r="34" fill="none" stroke="var(--mass)" stroke-width="2"/>
+            <!-- 家々 -->
+            <g stroke="var(--paper)" stroke-width="2.4" fill="none" opacity=".85">
+              <path d="M48 284 V250 L70 232 L92 250 V284"/>
+              <path d="M110 284 V256 L128 242 L146 256 V284"/>
+              <path d="M276 284 V254 L296 238 L316 254 V284"/>
+              <path d="M334 284 V250 L356 232 L378 250 V284"/>
+            </g>
+            <!-- 受信マーク -->
+            <g fill="var(--mass)">
+              <circle class="anim blink" cx="70" cy="246" r="3.5"/>
+              <circle class="anim blink" cx="128" cy="252" r="3.5" style="animation-delay:.5s"/>
+              <circle class="anim blink" cx="296" cy="250" r="3.5" style="animation-delay:1s"/>
+              <circle class="anim blink" cx="356" cy="246" r="3.5" style="animation-delay:1.5s"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. マス メリデメ -->
+    <section class="slide mass-theme" data-dur="14000">
+      <p class="eyebrow accent-mass" data-step="1">03 — CHANNEL A のメリット・デメリット</p>
+      <h2 data-step="1">マス広告の得意・不得意</h2>
+      <div class="split">
+        <div class="txt">
+          <ul class="prosconslist">
+            <li class="good" data-step="2"><span class="mark">○</span><span>一度に大量の人へ届く。<span class="li-note">地域・世代への認知づくりは最強クラス</span></span></li>
+            <li class="good" data-step="3"><span class="mark">○</span><span>「テレビで見た」という信頼感が生まれる</span></li>
+            <li class="bad" data-step="4"><span class="mark">×</span><span>費用が高い。<span class="li-note">テレビCMは数百万円〜、折込でも数十万円規模</span></span></li>
+            <li class="bad" data-step="5"><span class="mark">×</span><span>効果が測りにくい。<span class="li-note">「何人が見て買ったか」が正確には分からない</span></span></li>
+            <li class="bad" data-step="6"><span class="mark">×</span><span>届ける相手を選べない</span></li>
+          </ul>
+        </div>
+        <div class="art" data-step="3">
+          <!-- 大きな拡声器と霧（測れない） -->
+          <svg viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="拡声器から広がる音と、霧に消える行方">
+            <g class="anim floaty">
+              <path d="M70 150 L150 110 V190 Z" fill="none" stroke="var(--mass)" stroke-width="3" stroke-linejoin="round"/>
+              <rect x="44" y="132" width="28" height="36" rx="6" fill="none" stroke="var(--mass)" stroke-width="3"/>
+            </g>
+            <path class="anim dashflow" d="M170 120 C220 100 260 100 300 86" stroke="var(--mass)" stroke-width="2.4" fill="none"/>
+            <path class="anim dashflow" d="M174 150 C230 150 270 150 312 150" stroke="var(--mass)" stroke-width="2.4" fill="none" style="animation-delay:.4s"/>
+            <path class="anim dashflow" d="M170 180 C220 200 260 200 300 214" stroke="var(--mass)" stroke-width="2.4" fill="none" style="animation-delay:.8s"/>
+            <!-- 霧（どこへ届いたか見えない） -->
+            <g fill="var(--dim)">
+              <circle class="anim pulse" cx="318" cy="84" r="7" opacity=".5"/>
+              <circle class="anim pulse" cx="330" cy="150" r="7" opacity=".5" style="animation-delay:.7s"/>
+              <circle class="anim pulse" cx="318" cy="216" r="7" opacity=".5" style="animation-delay:1.4s"/>
+            </g>
+            <text x="322" y="262" text-anchor="middle" font-size="13" fill="var(--dim)" letter-spacing="2">→ ?</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Web広告とは -->
+    <section class="slide" data-dur="11000">
+      <div class="split">
+        <div class="txt">
+          <p class="eyebrow accent-web" data-step="1">04 — CHANNEL B</p>
+          <h2 data-step="1">Web広告<br><span style="font-size:.55em;color:var(--dim)">＝「人」を狙う広告</span></h2>
+          <p class="sub" data-step="2">「今まさに検索している人」「この地域の30〜40代」「過去にサイトを見た人」——条件を指定して、<strong style="color:var(--web)">届けたい人にだけ</strong>広告を出せる仕組みです。</p>
+          <p class="sub" data-step="3">表示・クリック・問い合わせまですべて記録されるので、<strong style="color:var(--web)">効いたかどうかが数字で分かる</strong>のが最大の特徴です。</p>
+        </div>
+        <div class="art" data-step="2">
+          <!-- 検索バー→的→グラフ -->
+          <svg viewBox="0 0 420 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="検索からターゲットに届き、結果がグラフになる図">
+            <!-- 検索バー -->
+            <g>
+              <rect x="60" y="40" width="300" height="46" rx="23" fill="none" stroke="var(--web)" stroke-width="3"/>
+              <circle cx="92" cy="63" r="9" fill="none" stroke="var(--web)" stroke-width="2.6"/>
+              <line x1="99" y1="70" x2="106" y2="77" stroke="var(--web)" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="124" y1="63" x2="250" y2="63" stroke="var(--paper)" stroke-width="2.6" stroke-linecap="round" opacity=".6"/>
+              <line class="anim blink" x1="258" y1="52" x2="258" y2="74" stroke="var(--web)" stroke-width="2.6"/>
+            </g>
+            <path class="anim dashflow" d="M210 86 V120" stroke="var(--web)" stroke-width="2.4" fill="none"/>
+            <!-- 的に当たる -->
+            <g>
+              <circle cx="210" cy="170" r="38" fill="none" stroke="var(--web)" stroke-width="2.6"/>
+              <circle cx="210" cy="170" r="22" fill="none" stroke="var(--web)" stroke-width="2.6"/>
+              <circle class="anim pulse" cx="210" cy="170" r="8" fill="var(--web)"/>
+            </g>
+            <path class="anim dashflow" d="M210 208 V238" stroke="var(--web)" stroke-width="2.4" fill="none" style="animation-delay:.5s"/>
+            <!-- 伸びる棒グラフ -->
+            <g>
+              <line x1="140" y1="296" x2="290" y2="296" stroke="var(--line)" stroke-width="2"/>
+              <rect class="anim growbar" x="152" y="272" width="22" height="24" fill="var(--web)" opacity=".45"/>
+              <rect class="anim growbar g2" x="186" y="262" width="22" height="34" fill="var(--web)" opacity=".6"/>
+              <rect class="anim growbar g3" x="220" y="252" width="22" height="44" fill="var(--web)" opacity=".8"/>
+              <rect class="anim growbar g4" x="254" y="240" width="22" height="56" fill="var(--web)"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Web メリデメ -->
+    <section class="slide" data-dur="14000">
+      <p class="eyebrow accent-web" data-step="1">05 — CHANNEL B のメリット・デメリット</p>
+      <h2 data-step="1">Web広告の得意・不得意</h2>
+      <div class="split">
+        <div class="txt">
+          <ul class="prosconslist">
+            <li class="good" data-step="2"><span class="mark">○</span><span>少額から始められる。<span class="li-note">月数万円からOK。いつでも止められる</span></span></li>
+            <li class="good" data-step="3"><span class="mark">○</span><span>狙った相手にだけ届く。<span class="li-note">地域・年齢・興味・検索ワードで絞れる</span></span></li>
+            <li class="good" data-step="4"><span class="mark">○</span><span>効果が数字で見える。<span class="li-note">「広告費◯円で問い合わせ◯件」まで分かる</span></span></li>
+            <li class="bad" data-step="5"><span class="mark">×</span><span>運用の手間と知識が必要。<span class="li-note">出しっぱなしでは効果が出ない</span></span></li>
+            <li class="bad" data-step="6"><span class="mark">×</span><span>ネットを使わない層には届きにくい</span></li>
+          </ul>
+        </div>
+        <div class="art" data-step="3">
+          <!-- ダッシュボード -->
+          <svg viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="数字が見えるダッシュボード">
+            <rect x="40" y="50" width="280" height="200" rx="14" fill="none" stroke="var(--web)" stroke-width="3"/>
+            <line x1="40" y1="92" x2="320" y2="92" stroke="var(--web)" stroke-width="2" opacity=".4"/>
+            <circle cx="64" cy="71" r="5" fill="var(--web)"/>
+            <line x1="80" y1="71" x2="160" y2="71" stroke="var(--paper)" stroke-width="2.4" stroke-linecap="round" opacity=".5"/>
+            <!-- 折れ線 -->
+            <polyline class="anim" points="64,210 110,196 150,200 196,168 240,156 292,124"
+              fill="none" stroke="var(--web)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle class="anim pulse" cx="292" cy="124" r="6" fill="var(--web)"/>
+            <!-- 数値カード -->
+            <g class="anim floaty">
+              <rect x="220" y="100" width="86" height="34" rx="8" fill="var(--ink)" stroke="var(--web)" stroke-width="2"/>
+              <text x="263" y="122" text-anchor="middle" font-size="14" fill="var(--web)" font-weight="bold">+128%</text>
+            </g>
+            <g fill="var(--dim)" font-size="11">
+              <text x="64" y="238">表示</text>
+              <text x="150" y="238">クリック</text>
+              <text x="256" y="238">問い合わせ</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. 比較表 -->
+    <section class="slide" data-dur="15000">
+      <p class="eyebrow" data-step="1">06 — ひと目で比較</p>
+      <h2 data-step="1">2つの広告、まとめて比較</h2>
+      <div data-step="2" style="overflow-x:auto">
+        <table class="compare">
+          <thead>
+            <tr><th></th><th>Web広告</th><th>マス・オフライン広告</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>始めやすさ</td><td>月数万円から・即日開始</td><td>数十万〜数百万円・準備に時間</td></tr>
+            <tr><td>届く相手</td><td>狙った人だけに絞れる</td><td>不特定多数に広く</td></tr>
+            <tr><td>効果測定</td><td>クリック・問い合わせまで数字で見える</td><td>正確には測りにくい</td></tr>
+            <tr><td>得意なこと</td><td>「今すぐ客」の獲得・検証</td><td>知名度・信頼感づくり</td></tr>
+            <tr><td>やめどき</td><td>いつでも止められる</td><td>契約期間に縛られる</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 8. 結論 -->
+    <section class="slide" data-dur="12000">
+      <div class="split">
+        <div class="txt">
+          <p class="eyebrow" data-step="1">07 — はじめの一歩</p>
+          <h2 data-step="1">はじめてなら、<br><span class="accent-web">Web広告から</span>が定石です。</h2>
+          <p class="sub" data-step="2"><strong style="color:var(--paper)">小さく試して、数字で確かめて、効いたものだけ続けられる</strong>から。失敗してもダメージが小さく、成功の理由が記録に残ります。</p>
+          <p class="sub" data-step="3">マス広告が不要という意味ではありません。Webで「誰に・何が効くか」を掴んでから広げるほうが、同じ予算でも無駄が出にくい——順番の話です。</p>
+        </div>
+        <div class="art" data-step="2">
+          <!-- 小さな芽→階段状の成長 -->
+          <svg viewBox="0 0 380 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="小さく始めて段階的に育てる図">
+            <line x1="30" y1="282" x2="350" y2="282" stroke="var(--line)" stroke-width="2"/>
+            <rect class="anim growbar" x="56" y="250" width="44" height="32" rx="4" fill="var(--web)" opacity=".35"/>
+            <rect class="anim growbar g2" x="124" y="216" width="44" height="66" rx="4" fill="var(--web)" opacity=".55"/>
+            <rect class="anim growbar g3" x="192" y="172" width="44" height="110" rx="4" fill="var(--web)" opacity=".78"/>
+            <rect class="anim growbar g4" x="260" y="116" width="44" height="166" rx="4" fill="var(--web)"/>
+            <path class="anim dashflow" d="M78 232 C130 190 210 140 282 92" stroke="var(--paper)" stroke-width="2.4" fill="none" opacity=".8"/>
+            <path d="M282 92 l-14 2 m14 -2 l-4 14" stroke="var(--paper)" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".8"/>
+            <g fill="var(--dim)" font-size="12" text-anchor="middle">
+              <text x="78" y="302">試す</text>
+              <text x="146" y="302">測る</text>
+              <text x="214" y="302">伸ばす</text>
+              <text x="282" y="302">広げる</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. エンドカード -->
+    <section class="slide endcard" data-dur="9000">
+      <div class="split">
+        <div class="txt">
+          <p class="eyebrow" data-step="1">NEXT STEP</p>
+          <h1 data-step="2">まずは、御社の商売の話を<br>聞かせてください。</h1>
+          <p class="sub" data-step="3">どんな広告が合うかは、商材・お客様・いま困っていることで決まります。<br>売り込みの前に、現状の整理からご一緒します。</p>
+          <span class="cta" data-step="4">ご相談はお気軽に</span>
+        </div>
+        <div class="art" data-step="3">
+          <!-- 対話の吹き出し -->
+          <svg viewBox="0 0 340 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="対話する2つの吹き出し">
+            <g class="anim floaty">
+              <path d="M50 70 h150 a14 14 0 0 1 14 14 v52 a14 14 0 0 1 -14 14 H110 l-22 26 v-26 H50 a14 14 0 0 1 -14 -14 V84 a14 14 0 0 1 14 -14 Z"
+                fill="none" stroke="var(--paper)" stroke-width="3"/>
+              <line x1="60" y1="98" x2="186" y2="98" stroke="var(--paper)" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
+              <line x1="60" y1="118" x2="156" y2="118" stroke="var(--paper)" stroke-width="2.4" stroke-linecap="round" opacity=".35"/>
+            </g>
+            <g class="anim floaty f2">
+              <path d="M290 160 h-130 a14 14 0 0 0 -14 14 v44 a14 14 0 0 0 14 14 h76 l22 24 v-24 h32 a14 14 0 0 0 14 -14 v-44 a14 14 0 0 0 -14 -14 Z"
+                fill="none" stroke="var(--web)" stroke-width="3"/>
+              <circle class="anim blink" cx="186" cy="196" r="4" fill="var(--web)"/>
+              <circle class="anim blink" cx="212" cy="196" r="4" fill="var(--web)" style="animation-delay:.3s"/>
+              <circle class="anim blink" cx="238" cy="196" r="4" fill="var(--web)" style="animation-delay:.6s"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <div class="tapzone left" id="tapL" aria-label="前のスライドへ"></div>
+    <div class="tapzone right" id="tapR" aria-label="次のスライドへ"></div>
+  </div>
+
+  <div class="controls">
+    <div class="ctl-group">
+      <button class="ctl" id="btnPrev" aria-label="前へ">‹ 前へ</button>
+      <button class="ctl" id="btnPlay" aria-label="再生・一時停止">⏸ 一時停止</button>
+      <button class="ctl" id="btnNext" aria-label="次へ">次へ ›</button>
+    </div>
+    <span class="counter" id="counter">1 / 9</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const progress=document.getElementById('progress');
+  const player=document.getElementById('player');
+  const counter=document.getElementById('counter');
+  const btnPlay=document.getElementById('btnPlay');
+  let idx=0, timer=null, paused=false, remain=0, startedAt=0;
+
+  slides.forEach((s,i)=>{
+    const seg=document.createElement('div');
+    seg.className='seg';
+    seg.innerHTML='<span class="fill"></span>';
+    seg.addEventListener('click',()=>go(i,true));
+    progress.appendChild(seg);
+  });
+  const segs=[...progress.children];
+
+  function setProgress(){
+    segs.forEach((s,i)=>{
+      s.classList.toggle('done', i<idx);
+      s.classList.toggle('current', i===idx);
+      if(i===idx){
+        const fill=s.querySelector('.fill');
+        fill.style.animation='none';
+        void fill.offsetWidth;
+        fill.style.animation='';
+        s.style.setProperty('--dur', slides[idx].dataset.dur+'ms');
+      }
+    });
+  }
+
+  function clearTimer(){ if(timer){clearTimeout(timer); timer=null;} }
+
+  function schedule(ms){
+    clearTimer();
+    remain=ms; startedAt=Date.now();
+    timer=setTimeout(()=>{ if(idx<slides.length-1) go(idx+1); else pause(); }, ms);
+  }
+
+  function go(i){
+    idx=Math.max(0,Math.min(slides.length-1,i));
+    slides.forEach((s,n)=>s.classList.toggle('active',n===idx));
+    counter.textContent=(idx+1)+' / '+slides.length;
+    setProgress();
+    if(!paused) schedule(+slides[idx].dataset.dur);
+    else { clearTimer(); remain=+slides[idx].dataset.dur; }
+  }
+
+  function pause(){
+    paused=true;
+    player.classList.add('paused');
+    btnPlay.textContent='▶ 再生';
+    if(timer){ remain-=(Date.now()-startedAt); clearTimer(); }
+  }
+  function play(){
+    paused=false;
+    player.classList.remove('paused');
+    btnPlay.textContent='⏸ 一時停止';
+    schedule(Math.max(400, remain));
+  }
+
+  btnPlay.addEventListener('click',()=> paused?play():pause());
+  document.getElementById('btnNext').addEventListener('click',()=>go(idx+1));
+  document.getElementById('btnPrev').addEventListener('click',()=>go(idx-1));
+  document.getElementById('tapR').addEventListener('click',()=>go(idx+1));
+  document.getElementById('tapL').addEventListener('click',()=>go(idx-1));
+  document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight') go(idx+1);
+    if(e.key==='ArrowLeft') go(idx-1);
+    if(e.key===' '){ e.preventDefault(); paused?play():pause(); }
+  });
+
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){ pause(); }
+  go(0);
+})();
+</script>
+</body>
+</html>
